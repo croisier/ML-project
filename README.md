@@ -5,7 +5,7 @@ Identify and group the people appearing in the Alain Herzog archive photos
 
 > **NDA:** the photos and everything derived from them (face crops, embeddings,
 > annotations, `results/`) must stay on EPFL machines and must never be pushed
-> to this repository or sent to external (AI) services. `.gitignore` excludes them.
+> to this repository or sent to external (AI) services.
 
 ## Pipeline
 
