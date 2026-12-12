@@ -29,6 +29,12 @@ from PIL import Image, ImageDraw
 THRESHOLDS = [0.2, 0.3, 0.4, 0.5, 0.6]
 
 
+# Folder whose faces_degenerate.csv is used by --drop-degenerate (set by --degenerate-from).
+# None = each model's own flags. The flags can come from another model (same detector ->
+# same face ids), e.g. ArcFace's collapsed faces as the quality filter for Facenet512.
+DEGENERATE_FROM = None
+
+
 def load_results(folder, drop_degenerate=False):
     """Load face metadata and L2-normalised embeddings of one model.
 
@@ -40,7 +46,8 @@ def load_results(folder, drop_degenerate=False):
     emb = np.load(folder / "embeddings.npy")
     emb = emb / np.linalg.norm(emb, axis=1, keepdims=True)
     if drop_degenerate:
-        flags = pd.read_csv(folder / "faces_degenerate.csv", usecols=["face_id", "degenerate"])
+        flag_dir = Path(DEGENERATE_FROM) if DEGENERATE_FROM else folder
+        flags = pd.read_csv(flag_dir / "faces_degenerate.csv", usecols=["face_id", "degenerate"])
         bad = set(flags.loc[flags["degenerate"], "face_id"])
         keep = ~meta["face_id"].isin(bad).to_numpy()
         meta, emb = meta[keep].reset_index(drop=True), emb[keep]
@@ -487,17 +494,23 @@ def main():
     p.add_argument("--anchors", type=int, default=1500)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--drop-degenerate", action="store_true", help="ignore faces flagged by the degenerate command")
+    p.add_argument("--degenerate-from", default=None,
+                   help="results folder whose faces_degenerate.csv to use (default: each model's own)")
     p.set_defaults(func=make_pairs)
 
     p = sub.add_parser("evaluate", help="evaluate models on the annotated pairs")
     p.add_argument("--pairs", default="results/annotation/pairs.csv")
     p.add_argument("--models", nargs="+", default=["results/arcface"])
     p.add_argument("--drop-degenerate", action="store_true", help="ignore faces flagged by the degenerate command")
+    p.add_argument("--degenerate-from", default=None,
+                   help="results folder whose faces_degenerate.csv to use (default: each model's own)")
     p.set_defaults(func=evaluate)
 
     p = sub.add_parser("sameimage", help="false-match rate on same-photo pairs (no annotation needed)")
     p.add_argument("--models", nargs="+", default=["results/arcface"])
     p.add_argument("--drop-degenerate", action="store_true", help="ignore faces flagged by the degenerate command")
+    p.add_argument("--degenerate-from", default=None,
+                   help="results folder whose faces_degenerate.csv to use (default: each model's own)")
     p.set_defaults(func=same_image_check)
 
     p = sub.add_parser("inspect", help="diagnose collapsed embeddings and duplicate detections")
@@ -517,6 +530,8 @@ def main():
     p.set_defaults(func=degenerate)
 
     args = parser.parse_args()
+    global DEGENERATE_FROM
+    DEGENERATE_FROM = getattr(args, "degenerate_from", None)
     args.func(args)
 
 

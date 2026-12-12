@@ -49,14 +49,17 @@ def equalize_contrast(img_bgr):
 
 
 def session_from_filename(name: str) -> str:
-    """Extract the session id from names like HZG_NEG_96_001_01.jpg -> '96_001'.
+    """Extract the session (film roll) id from the file name, dropping the
+    'HZG_NEG' prefix and the frame number:
+        HZG_NEG_96_001_01.jpg       -> '96_001'
+        HZG_NEG_PRESS_96_006_19.jpg -> 'PRESS_96_006'
 
     Used later to split train/test by session (near-duplicate photos of the
     same scene must not end up in both splits).
     """
     parts = Path(name).stem.split("_")
     if len(parts) >= 5:
-        return f"{parts[2]}_{parts[3]}"
+        return "_".join(parts[2:-1])
     return "unknown"
 
 

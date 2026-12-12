@@ -1,0 +1,12 @@
+# Versions used for the results of the report.
+# Tested with Python 3.11 and 3.13 (Linux), wheels available for macOS arm64 (Python 3.11-3.13).
+deepface==0.0.105
+retina-face==0.0.19
+tensorflow==2.22.0
+tf-keras==2.22.0
+numpy==2.4.6
+pandas==3.0.5
+scikit-learn==1.9.1
+matplotlib==3.11.2
+opencv-python==4.10.0.84
+pillow==13.0.0

@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+results/
+results_echantillon.zip
+data
+
+
+# Project data: photos of real people (archive NDA, LFW) and everything derived from them
+results_echantillon/
+
+# macOS
+.DS_Store
