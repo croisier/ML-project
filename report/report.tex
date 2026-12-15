@@ -1,0 +1,291 @@
+\documentclass[10pt,conference,compsocconf]{IEEEtran}
+
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+
+% Figures are produced by `python report/make_figures.py` (and finetune/show_degradations.py).
+% If a figure file is missing, a framed placeholder is shown instead so the report still compiles.
+\newcommand{\fig}[2][\linewidth]{\IfFileExists{#2}{\includegraphics[width=#1]{#2}}{\fbox{\parbox{#1}{\centering\vspace{1.2cm}\texttt{\detokenize{#2}}\vspace{1.2cm}}}}}
+
+\newcommand{\tab}[1]{\IfFileExists{#1}{\input{#1}}{\fbox{\texttt{\detokenize{#1}} (run make\_figures.py)}}}
+
+\begin{document}
+\title{Face Clustering in a 1996 Photo Archive:\\ Small Faces, Collapsed Embeddings and Degradation-Aware Fine-Tuning}
+
+\author{
+  No\'e Croisier, [Team member 2], [Team member 3]\\
+  \textit{CS-433 Machine Learning, EPFL -- hosted by the Cultural Heritage \& Conservation (CHC) platform}
+}
+
+\maketitle
+
+\begin{abstract}
+The EPFL CHC platform wants to know who appears in 1,032 scanned negatives taken by photographer Alain Herzog in 1996.
+Pretrained face recognition models applied to these photos fail in a specific way: on 40\% of the faces, ArcFace produces
+\emph{collapsed} embeddings that all point in the same direction, so different people look identical.
+Since the archive has no identity labels, we (i) filter collapsed embeddings and measure the effect with an
+annotation-free test (two faces in one photo are two people), (ii) build a labelled benchmark by degrading LFW
+with eight synthetic ``1996 film'' degradations, which shows that small faces, grain and blur, not colour casts
+or black \& white, break the models, and (iii) train a small residual adapter on top of the frozen models with the ArcFace loss
+on degraded LFW. On unseen LFW people, the adapter raises the clustering F1 of ArcFace from 0.80 to 0.88 on average over
+degradations, and from 0.08 to 0.48 under the strongest one. On the real archive, at an equal rate of certainly-wrong
+clusters (1\%), it lets ArcFace group 89\% of the faces instead of 75\%.
+\end{abstract}
+
+\section{Introduction}
+
+The archive contains 1,032 photos of 1996 (13 colour rolls of graduation ceremonies and 25 black-and-white rolls of press photos).
+Grouping the faces of the same person would let archivists name a person once and find all their photos.
+The standard pipeline is a face detector, a pretrained recognition network mapping each face to an embedding, and a
+clustering of the embeddings. These networks are trained on modern web photos and the archive is out of distribution:
+colour casts of aged negatives, underexposure, film grain, blur and many small faces in group photos.
+
+Two difficulties shape the project. First, there are \emph{no identity labels}, so accuracy cannot be measured directly
+on the archive. Second, the failure is not uniform: a large fraction of faces gets degenerate embeddings.
+Our contributions are:
+\begin{itemize}
+\item an analysis of the collapsed embeddings on the archive and a quality filter that removes them (Sec.~\ref{sec:collapse});
+\item a labelled benchmark of LFW degraded to look like the archive, which identifies \emph{which} degradations matter (Sec.~\ref{sec:lfw});
+\item a degradation-aware adapter trained with the ArcFace loss, evaluated on unseen people and transferred to the archive (Sec.~\ref{sec:archive}).
+\end{itemize}
+
+\section{Data}
+
+\textbf{CHC archive.} RetinaFace~\cite{deng2020retinaface} (confidence $\geq 0.9$) finds 6,331 faces in 929 of the 1,032 photos.
+Faces are small: the quartiles of the face size (smaller side of the box) are 37, 55 and 95~px.
+Each photo belongs to a film roll (38 rolls); consecutive frames of a roll are near-duplicates.
+
+\textbf{LFW.} Labeled Faces in the Wild~\cite{huang2007lfw} has 13,233 photos of 5,749 named people. We keep at most
+10 photos per person (10,489 faces) so that a few people with hundreds of photos do not dominate.
+People with at least two photos are split 70/15/15 into train / validation / test \emph{by identity}, and people with one photo go to train:
+8,651 training faces (5,245 people), 935 validation faces and 903 test faces (252 people each).
+Every number reported on LFW is on test people never seen during training.
+
+\textbf{Synthetic degradations.} We apply eight degradations to the aligned face crop (160~px), each with a severity
+$s \in \{0.25, 0.5, 0.75, 1\}$ (Fig.~\ref{fig:degradations}): magenta colour cast (gains $1+0.20s$, $1-0.35s$, $1+0.35s$ on R, G, B),
+underexposure (gamma $1+1.5s$ and gain $1-0.5s$), fading (contrast $\times(1-0.7s)$ and $+25s$ grey lift),
+film grain (Gaussian noise of standard deviation $28s$, slightly blurred), Gaussian blur ($\sigma = 0.1 + 2.5s$ px),
+black \& white, small face (downscaling to $160(1-s) + 20s$ pixels and back, i.e.\ 55~px at $s=0.75$ and 20~px at $s=1$)
+and JPEG compression (quality $95-80s$). A ninth condition, \emph{random combination}, applies each degradation with
+probability 0.5 and a random severity in $[0, s]$, colour cast and black \& white being exclusive.
+
+\begin{figure*}[t]
+  \centering
+  \fig[0.92\textwidth]{figures/degradations.png}
+  \caption{One aligned face crop under each synthetic degradation at severity 0.5 (top) and 1 (bottom).}
+  \label{fig:degradations}
+\end{figure*}
+
+\section{Methods}
+
+\textbf{Pipeline.} Faces are detected and aligned with RetinaFace and embedded with ArcFace~\cite{deng2019arcface} or
+Facenet512~\cite{schroff2015facenet} (InceptionResNet trained on VGGFace2~\cite{cao2018vggface2}), both from the DeepFace
+library~\cite{serengil2020lightface}, with their own input normalisation. Embeddings are L2-normalised and grouped by
+agglomerative clustering (cosine distance, average linkage, scikit-learn~\cite{pedregosa2011scikit}) with a distance threshold.
+
+\textbf{Collapse filter.} For a set of ArcFace embeddings, the \emph{hub} is the mean direction of the 20\% embeddings
+with the largest norm. A face is \emph{collapsed} if its cosine distance to the hub is below 0.3. Collapsed faces are removed
+before clustering; since all models share the detector, the ArcFace flags also filter Facenet512.
+
+\textbf{Degradation-aware adapter.} We keep the pretrained network frozen and learn a residual map
+$g(e) = e + W_2\,\mathrm{ReLU}(W_1 e)$ on its embedding $e \in \mathbb{R}^{512}$ ($W_1$: $1024 \times 512$, dropout 0.1,
+$W_2$ initialised to zero so that training starts from the identity, $\ell_2$ weight decay $10^{-4}$).
+It is trained with the ArcFace additive angular margin loss~\cite{deng2019arcface} ($s = 30$, $m = 0.3$) over the 5,245
+training identities, with class centres initialised to the mean clean embedding of each person.
+Each training face is seen clean and under 4 random combinations (43,255 embeddings).
+We use Adam (learning rate $10^{-3}$, batch 256) and early stopping (patience 5) on the validation verification AUC averaged over
+clean and strongly degraded faces (random combination, $s=1$). Training takes a few minutes on a laptop CPU
+and stopped after 8 epochs for both models.
+
+\textbf{Reproducibility.} All random choices (photos kept per person, identity split, degradations, negative pairs)
+are seeded (seed 0). Experiments use DeepFace 0.0.105, TensorFlow 2.22 and scikit-learn 1.9 on a laptop CPU
+(Apple M-series): preparing LFW and computing the embeddings of both models took a few hours, training and evaluation
+minutes. \texttt{finetune/run\_all.sh} reruns the whole LFW experiment and \texttt{report/make\_figures.py} recomputes every
+number and figure of this report.
+
+\textbf{Baselines.} \emph{Pretrained}: the embeddings as they are. \emph{Centered}: subtracting the mean training
+embedding, a training-free correction of a shared direction.
+
+\textbf{Metrics on LFW.} Verification on all same-person test pairs and as many random different-person pairs:
+ROC AUC and true acceptance rate at 1\% false acceptance (TAR@FAR=1\%). Clustering: pairwise F1 of the agglomerative clustering,
+with the threshold chosen on \emph{validation} people (grid 0.20--0.80) to maximise the mean F1 over clean and two degraded conditions.
+
+\textbf{Label-free metrics on the archive.} Two faces detected in the same photo are two different people. For a clustering
+we report the share of faces \emph{merged} with at least one other face, and the share of faces in \emph{impossible}
+clusters (containing two faces of the same photo, hence certainly wrong). Sweeping the threshold gives a trade-off curve;
+a better embedding merges more faces at the same rate of impossible clusters.
+
+\section{Results}
+
+\subsection{Collapsed embeddings on the archive}\label{sec:collapse}
+
+2,522 of the 6,331 archive faces (39.8\%) are collapsed. Collapsed faces are darker (mean brightness 64 vs 86),
+less contrasted (17.9 vs 22.8) and smaller (65 vs 81~px wide), and collapse is driven by size: 97\% of the faces under
+30~px are collapsed (Fig.~\ref{fig:archive}, left). Collapsed embeddings create false matches: on the 52,732 pairs of faces
+of the same photo, 21.5\% of the ArcFace pairs are closer than 0.3 (3.0\% for Facenet512), and 72\% when the smaller
+face is under 30~px (Fig.~\ref{fig:falsematch}). After filtering, these rates drop to 0.0\% for ArcFace and 0.01\% for
+Facenet512 in every size range (29,931 pairs left). The filter makes the clustering usable, at the cost of discarding 40\%
+of the faces. Collapse is not only a matter of size, however: ArcFace pairs of 40--80~px faces have more false matches
+(29--36\%) than pairs of 30--40~px faces (13\%), which suggests that darkness, contrast and pose also matter.
+
+\begin{figure}[t]
+  \centering
+  \fig{figures/archive_false_match_by_size.pdf}
+  \caption{Archive: share of same-photo face pairs (certainly two different people) closer than a cosine distance of 0.3,
+  by size of the smaller face, without and with the collapse filter.}
+  \label{fig:falsematch}
+\end{figure}
+
+\subsection{Which degradations hurt (LFW)}\label{sec:lfw}
+
+Table~\ref{tab:lfw}, Table~\ref{tab:degradations} and Fig.~\ref{fig:lfw} summarise the benchmark. On clean faces both models are excellent (AUC $\geq 0.996$).
+Colour cast, black \& white, fading and JPEG barely change the clustering F1 (all above 0.80 at full severity), although
+they are the most visible defects of the archive. Small faces, grain and blur are the harmful ones: at 20~px,
+the F1 of both pretrained models collapses (0.01 for ArcFace, 0.20 for Facenet512), while at 55~px it is still 0.88 and 0.82.
+This cliff matches the archive, where faces under 30~px are almost all collapsed.
+Under the strongest random combination the pretrained ArcFace accepts only 1.4\% of genuine pairs at 1\% false acceptance.
+Note that our synthetic degradations do not reproduce the \emph{hub} collapse itself (collapse rate $\leq 0.2\%$ on LFW):
+accuracy degrades, but not through a single shared direction.
+
+\begin{table}[t]
+  \centering
+  \caption{LFW test people (never seen in training). F1: pairwise clustering F1. ``Degr.'': mean over 8 degradations
+  $\times$ 4 severities and the random combination. ``Worst'': random combination at severity 1.}
+  \label{tab:lfw}
+  \setlength{\tabcolsep}{2.8pt}
+  \begin{tabular}{llcccc}
+    \toprule
+    Model & Method & F1 clean & F1 degr. & F1 worst & TAR@1\% worst \\
+    \midrule
+    ArcFace    & pretrained & 0.903 & 0.799 & 0.075 & 0.014 \\
+               & centered   & 0.930 & 0.826 & 0.094 & 0.014 \\
+               & + adapter  & \textbf{0.948} & \textbf{0.884} & 0.477 & \textbf{0.664} \\
+    \midrule
+    Facenet512 & pretrained & 0.871 & 0.808 & 0.370 & 0.554 \\
+               & centered   & 0.913 & 0.830 & 0.432 & 0.615 \\
+               & + adapter  & 0.913 & 0.851 & \textbf{0.499} & 0.652 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption{LFW test people: clustering F1 under each degradation at full severity (best of the two methods in bold).}
+  \label{tab:degradations}
+  \setlength{\tabcolsep}{4pt}
+  \tab{figures/table_degradations.tex}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \fig{figures/lfw_f1_vs_severity.pdf}
+  \caption{Clustering F1 on unseen LFW people versus severity, for four harmful degradations and two harmless ones
+  (fading, JPEG and underexposure behave like colour cast). For small faces, severity 0.75 is 55~px and 1 is 20~px.}
+  \label{fig:lfw}
+\end{figure}
+
+\subsection{The adapter on LFW}
+
+The adapter improves every model and every degradation without hurting clean faces (Tables~\ref{tab:lfw} and~\ref{tab:degradations}). The gain is largest for ArcFace,
+whose pretrained embeddings are the most fragile: mean F1 over degradations 0.80 $\rightarrow$ 0.88, F1 under the strongest
+combination 0.08 $\rightarrow$ 0.48 and TAR@FAR=1\% 0.01 $\rightarrow$ 0.66. Its validation AUC rose from 0.920 to 0.973.
+The gains concentrate on grain (F1 0.26 $\rightarrow$ 0.67 at full severity) and blur (0.58 $\rightarrow$ 0.86);
+20~px faces improve but remain hard (0.01 $\rightarrow$ 0.23), as little identity information is left.
+For Facenet512 the gain is smaller (0.81 $\rightarrow$ 0.85), and the training-free centering already obtains half of it.
+
+\subsection{Transfer to the archive}\label{sec:archive}
+
+We apply the adapters trained on LFW to the 3,809 archive faces kept by the collapse filter (Table~\ref{tab:archive},
+Fig.~\ref{fig:archive}, right). For ArcFace the trade-off curve moves up everywhere: at 1\% of faces in impossible
+clusters, 89\% of the faces are merged instead of 75\%. At the threshold selected on LFW, impossible clusters fall from
+7.4\% to 1.5\% of the faces and the largest cluster from 199 to 32 faces: the pretrained ArcFace still glues together
+many different people, which the adapter separates. More clusters also span several rolls (458 vs 365), i.e.\ the same person is
+found again at different events. For Facenet512 the adapter only helps at very low error rates (79\% vs 72\% merged at 0.1\%).
+Overall, ArcFace with the adapter becomes the best configuration on the archive.
+
+\begin{table}[t]
+  \centering
+  \caption{Archive (3,809 faces after the collapse filter). Share of faces merged when the share of faces in
+  impossible clusters is at most 0.1\%, 1\% or 5\% (interpolated over thresholds 0.20--0.80), and largest cluster
+  at the threshold chosen on LFW validation people.}
+  \label{tab:archive}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{llcccc}
+    \toprule
+    & & \multicolumn{3}{c}{Merged (\%) at impossible $\leq$} & Largest \\
+    Model & Method & 0.1\% & 1\% & 5\% & cluster \\
+    \midrule
+    ArcFace    & pretrained & 59.0 & 74.9 & 84.5 & 199 \\
+               & + adapter  & 77.3 & \textbf{88.7} & \textbf{97.7} & 32 \\
+    Facenet512 & pretrained & 72.3 & 85.5 & 94.7 & 38 \\
+               & + adapter  & \textbf{79.1} & 86.6 & 94.8 & 28 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \begin{minipage}{0.47\linewidth}\fig{figures/archive_collapse_vs_size.pdf}\end{minipage}\hfill
+  \begin{minipage}{0.51\linewidth}\fig{figures/archive_tradeoff.pdf}\end{minipage}
+  \caption{Archive. Left: share of collapsed ArcFace embeddings by face size. Right: clustering trade-off when
+  the distance threshold varies (higher and further left is better).}
+  \label{fig:archive}
+\end{figure}
+
+\section{Discussion and limitations}
+
+The main lesson is that, for this archive, the obstacle is the \emph{size} and sharpness of the faces rather than the
+colour defects that catch the eye. A cheap adapter trained on degraded public data transfers to the real photos and
+substantially improves ArcFace. Several limitations remain. (i) The archive metrics are label-free: ``merged'' counts
+faces grouped with others, rightly or not, and only errors within a photo are detected; a manual annotation of face pairs
+would be needed to measure precision. (ii) Degradations are applied after detection, so their effect on detection is not
+measured, and they do not reproduce the hub collapse. (iii) Results come from a single training run (seed 0), without
+confidence intervals. (iv) Fine-tuning the network itself rather than an adapter, which our code supports, was not run
+for lack of a GPU. Finally, 40\% of the faces are still discarded by the filter; recovering them is the next step.
+
+\section{Conclusion}
+
+Pretrained face models fail on 1996 film photos mainly because of small, grainy and blurry faces, which produce
+collapsed embeddings. Filtering these embeddings removes almost all within-photo false matches, and a residual adapter
+trained with the ArcFace loss on synthetically degraded LFW improves clustering both on unseen LFW people and on the
+real archive. Code: \url{https://github.com/croisier/ML-project}.
+
+\section*{Ethical risks}
+
+\textbf{Risk.} Our pipeline groups the faces of real, identifiable people who were photographed in 1996 and never consented
+to biometric analysis. Face embeddings are biometric data, a category of sensitive personal data under the Swiss Federal Act
+on Data Protection~\cite{fadp2020}. The people concerned are the photographed students, staff and guests (direct
+stakeholders, absent from the decision), the CHC archivists who would rely on the groups, and indirectly anyone whose
+photos could be searched the same way. The negative impacts are a loss of privacy and anonymity if names are attached
+and the data leaks, and wrong identifications if a cluster mixes two people. The likelihood of errors is not small: our
+measurements show that errors concentrate on small, dark and low-contrast faces (97\% of faces under 30~px are
+collapsed), so people standing at the back of group photos are much more likely to be misgrouped or discarded than people
+in close-ups, an unequal treatment that users of the tool may not see. The LFW benchmark also uses photos of public
+figures collected from the web without consent.
+
+\textbf{What we changed.} We evaluated the risk with the size and quality analysis above and designed the system so that
+(i) the model only \emph{groups} faces and never names anyone: names can only be added by an archivist who checks the faces;
+(ii) unreliable (collapsed) faces are removed instead of being forced into a group, trading coverage for fewer wrong merges;
+(iii) photos, crops and embeddings stay on local EPFL machines and are excluded from the repository; and (iv) we used LFW,
+a standard research benchmark, rather than datasets withdrawn for ethical reasons such as MS-Celeb-1M. The main barrier
+we could not remove is the absence of consent from the people in the archive; any deployment should therefore be decided
+by the CHC with its legal service, limited to internal archival use, and documented with the error rates by face size.
+
+\bibliographystyle{IEEEtran}
+\bibliography{literature}
+
+\appendix
+
+\section*{Use of AI tools}
+We used Claude (Anthropic), an LLM assistant, during the project. It (i) helped us choose and scope the project and explained
+course concepts; (ii) wrote most of the code in \texttt{finetune/} (synthetic degradations, LFW preparation, embedding and
+adapter training with the ArcFace loss, evaluation, label-free archive comparison) and fixed two bugs in our pipeline
+(roll identifiers of press photos, origin of the collapse flags); (iii) wrote \texttt{report/make\_figures.py}; and (iv) drafted
+this report from our results. [Describe here what you did yourselves: e.g.\ the initial pipeline and the collapse filter,
+the choice of the approach, running all experiments, checking the numbers in \texttt{report/figures/numbers.txt},
+rewriting the text.] All experiments were run by us on our own machines, and we take responsibility for the content of
+this report.
+
+\end{document}

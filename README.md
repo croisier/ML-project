@@ -62,7 +62,18 @@ python finetune/compare_archive.py --model Facenet512 --raw results/facenet512 -
 
 # 4. Final clustering with the best configuration
 python face_pipeline.py cluster --out results/arcface_adapted --threshold 0.65 --drop-degenerate --degenerate-from results/arcface
+
+# 5. Figures, tables and numbers of the report (report/figures/, every number in numbers.txt)
+python report/make_figures.py
+python finetune/show_degradations.py "$(ls data/lfw_faces/*/*.jpg | head -1)" --out report/figures/degradations.png
+# then compile report/report.tex (pdflatex, bibtex, pdflatex x2)
 ```
+
+All random choices are seeded (seed 0). Re-running on another machine gives the same splits and degradations;
+TensorFlow training can differ in the last digits between hardware.
+
+**Data not in this repository:** the archive photos (NDA, ask the EPFL CHC platform) and LFW
+(download link in [`finetune/README.md`](finetune/README.md)).
 
 Optional manual evaluation: `python evaluate_faces.py pairs --n 200 --drop-degenerate`, fill the
 `label` column (1 same / 0 different), then `python evaluate_faces.py evaluate --models ...`.
@@ -79,3 +90,5 @@ Optional manual evaluation: `python evaluate_faces.py pairs --n 200 --drop-degen
 | `finetune/show_degradations.py` | figure of one face under every degradation |
 | `finetune/run_all.sh` | runs the whole LFW experiment |
 | `requirements.txt` | exact package versions |
+| `report/report.tex`, `report/literature.bib` | the report (IEEE template of the course) |
+| `report/make_figures.py` | regenerates every figure, table and number of the report from the results |

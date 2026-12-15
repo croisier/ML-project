@@ -1,0 +1,17 @@
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{ArcFace} & \multicolumn{2}{c}{Facenet512} \\
+Degradation ($s=1$) & pretr. & + adapter & pretr. & + adapter \\
+\midrule
+none (clean) & 0.90 & \textbf{0.95} & 0.87 & \textbf{0.91} \\ \midrule
+colour cast & 0.88 & \textbf{0.93} & 0.88 & \textbf{0.91} \\
+black \& white & 0.91 & \textbf{0.95} & 0.91 & \textbf{0.92} \\
+faded & 0.90 & \textbf{0.93} & 0.87 & \textbf{0.92} \\
+JPEG & 0.85 & \textbf{0.90} & 0.80 & \textbf{0.88} \\
+underexposed & 0.81 & \textbf{0.91} & 0.74 & \textbf{0.78} \\
+blur & 0.58 & \textbf{0.86} & 0.67 & \textbf{0.73} \\
+film grain & 0.26 & \textbf{0.67} & 0.63 & \textbf{0.70} \\
+small face (20 px) & 0.01 & \textbf{0.23} & 0.20 & \textbf{0.24} \\
+random combination & 0.08 & \textbf{0.48} & 0.37 & \textbf{0.50} \\
+\bottomrule
+\end{tabular}

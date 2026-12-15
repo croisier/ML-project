@@ -1,0 +1,110 @@
+== Table 1: LFW, unseen test people (clustering F1 / TAR@FAR=1% / AUC)
+     model   method  AUC clean  F1 clean  F1 mean degraded  AUC mean degraded  F1 film1996@1  TAR@1% film1996@1  threshold  collapse max
+   ArcFace      raw      0.996     0.903             0.799              0.978          0.075              0.014       0.60         0.000
+   ArcFace centered      0.995     0.930             0.826              0.974          0.094              0.014       0.65         0.000
+   ArcFace  adapter      0.996     0.948             0.884              0.991          0.477              0.664       0.65         0.000
+Facenet512      raw      0.997     0.871             0.808              0.987          0.370              0.554       0.40         0.002
+Facenet512 centered      0.998     0.913             0.830              0.989          0.432              0.615       0.45         0.000
+Facenet512  adapter      0.997     0.913             0.851              0.989          0.499              0.652       0.50         0.000
+
+== Clustering F1 per degradation at severity 1 (and 0.75)
+severity 0.75
+model       ArcFace                 Facenet512                
+method      adapter centered    raw    adapter centered    raw
+degradation                                                   
+blur          0.913    0.877  0.838      0.818    0.783  0.781
+color_cast    0.936    0.930  0.895      0.921    0.901  0.882
+fade          0.938    0.938  0.924      0.915    0.911  0.876
+film1996      0.835    0.583  0.520      0.793    0.724  0.722
+grain         0.795    0.682  0.642      0.798    0.757  0.780
+grayscale     0.942    0.923  0.907      0.920    0.931  0.901
+jpeg          0.942    0.920  0.899      0.906    0.884  0.862
+small_face    0.923    0.907  0.882      0.859    0.834  0.824
+underexpose   0.919    0.898  0.872      0.843    0.838  0.824
+severity 1.0
+model       ArcFace                 Facenet512                
+method      adapter centered    raw    adapter centered    raw
+degradation                                                   
+blur          0.863    0.667  0.583      0.730    0.698  0.675
+color_cast    0.930    0.919  0.882      0.911    0.897  0.881
+fade          0.928    0.916  0.905      0.917    0.912  0.870
+film1996      0.477    0.094  0.075      0.499    0.432  0.370
+grain         0.668    0.345  0.256      0.703    0.642  0.634
+grayscale     0.947    0.931  0.912      0.918    0.930  0.909
+jpeg          0.901    0.878  0.849      0.884    0.823  0.801
+small_face    0.227    0.011  0.011      0.244    0.218  0.198
+underexpose   0.912    0.843  0.806      0.779    0.733  0.741
+
+== Table: F1 per degradation at severity 1 (table_degradations.tex)
+model       ArcFace         Facenet512        
+method          raw adapter        raw adapter
+degradation                                   
+clean         0.903   0.948      0.871   0.913
+color_cast    0.882   0.930      0.881   0.911
+grayscale     0.912   0.947      0.909   0.918
+fade          0.905   0.928      0.870   0.917
+jpeg          0.849   0.901      0.801   0.884
+underexpose   0.806   0.912      0.741   0.779
+blur          0.583   0.863      0.675   0.730
+grain         0.256   0.668      0.634   0.703
+small_face    0.011   0.227      0.198   0.244
+film1996      0.075   0.477      0.370   0.499
+
+== Archive: collapsed ArcFace embeddings
+faces 6331, photos 929, rolls 38, collapsed 2522 (39.8%)
+face size quartiles (px): [37.0, 55.0, 95.0]
+collapse rate by face size:
+           mean  size
+size_bin             
+<30       0.973   223
+30-40     0.383  1777
+40-60     0.471  1379
+60-80     0.471   695
+>80       0.287  2257
+mean brightness / contrast / width, collapsed vs not:
+            brightness  contrast     w
+degenerate                            
+False             86.4      22.8  81.1
+True              64.2      17.9  65.2
+
+== Archive: faces merged at a given rate of faces in impossible clusters
+ArcFace
+        adapter   raw
+<=0.1%     77.3  59.0
+<=0.5%     85.7  68.5
+<=1%       88.7  74.9
+<=2%       92.9  77.8
+<=5%       97.7  84.5
+ArcFace at the LFW-validation threshold:
+ method  threshold (LFW val)  merged_%  impossible_%  clusters_2plus  impossible_clusters  clusters_several_rolls  largest  same_photo_false_match_%
+    raw                 0.60     90.78          7.35             685                   18                     365      199                      1.25
+adapter                 0.65     91.94          1.55             786                   11                     458       32                      0.76
+Facenet512
+        adapter   raw
+<=0.1%     79.1  72.3
+<=0.5%     83.9  80.3
+<=1%       86.6  85.5
+<=2%       89.8  91.7
+<=5%       94.8  94.7
+Facenet512 at the LFW-validation threshold:
+ method  threshold (LFW val)  merged_%  impossible_%  clusters_2plus  impossible_clusters  clusters_several_rolls  largest  same_photo_false_match_%
+    raw                  0.4     86.27          1.08             769                    7                     374       38                      0.20
+adapter                  0.5     92.41          2.84             752                   13                     474       28                      0.91
+
+== Archive: same-photo pairs closer than 0.3 (false matches), by size of the smaller face
+ArcFace: all pairs 52732 (21.48% false matches), after filter 29931 (0.000%)
+       no filter %  filter %  pairs  pairs kept
+size                                           
+<30          71.65       0.0   3115          71
+30-40        12.91       0.0  30866       21525
+40-60        35.50       0.0   9876        3517
+60-80        29.30       0.0   3447        1311
+>80          10.92       0.0   5428        3507
+Facenet512: all pairs 52732 (3.04% false matches), after filter 29931 (0.010%)
+       no filter %  filter %  pairs  pairs kept
+size                                           
+<30           9.66      0.00   3115          71
+30-40         1.73      0.01  30866       21525
+40-60         6.04      0.00   9876        3517
+60-80         3.57      0.00   3447        1311
+>80           0.94      0.00   5428        3507
