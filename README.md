@@ -63,10 +63,11 @@ python finetune/finetune_faces.py apply --model Facenet512 --archive results/fac
 python finetune/compare_archive.py --model ArcFace    --raw results/arcface    --drop-degenerate
 python finetune/compare_archive.py --model Facenet512 --raw results/facenet512 --drop-degenerate --degenerate-from results/arcface
 
-# 4. Final clustering, at the thresholds giving at most 1% of faces in impossible clusters
-#    (exact_cuts.csv): ArcFace + adapter (manually validated) or Facenet512 + adapter
-python face_pipeline.py cluster --out results/arcface_adapted    --threshold 0.62 --drop-degenerate --degenerate-from results/arcface
-python face_pipeline.py cluster --out results/facenet512_adapted --threshold 0.47 --drop-degenerate --degenerate-from results/arcface
+# 4. Final clustering at the exact cuts with at most 1% of faces in impossible clusters
+#    (exact_cuts.csv; with face_pipeline.py these give 87.8% and 90.2% of retained faces grouped):
+#    ArcFace + adapter (manually validated) or Facenet512 + adapter
+python face_pipeline.py cluster --out results/arcface_adapted    --threshold 0.621 --drop-degenerate --degenerate-from results/arcface
+python face_pipeline.py cluster --out results/facenet512_adapted --threshold 0.479 --drop-degenerate --degenerate-from results/arcface
 
 # 5. Figures, tables and numbers of the report (report/figures/, every number in numbers.txt)
 python report/make_figures.py
@@ -78,8 +79,11 @@ The LFW experiments use seed 0. Re-running on another machine gives the same spl
 TensorFlow training can differ in the last digits between hardware.
 
 **Pretrained adapters:** the two adapters trained on LFW are included in `models/`
-(4 MB each). To skip step 2, copy them where the scripts expect them:
-`mkdir -p data/models && cp models/*_adapter.weights.h5* data/models/`.
+(4 MB each), with their training settings. Copying them where the scripts expect them
+(`mkdir -p data/models && cp models/*_adapter.weights.h5* data/models/`) lets you skip the
+*training* and run steps 3 and 4 on the archive directly. Regenerating every figure and table
+of the report (step 5) still needs the LFW evaluation results (`data/results_lfw/`), i.e.
+running step 2 (`run_all.sh` skips nothing it has not computed).
 
 **Data not in this repository:** the archive photos (NDA, ask the EPFL CHC platform) and LFW
 (download link in [`finetune/README.md`](finetune/README.md)).
@@ -157,4 +161,4 @@ Human judgments require a reviewer. All audit files stay in ignored
 | `finetune/run_all.sh` | runs the whole LFW experiment |
 | `requirements.txt` | exact package versions |
 | `report/report.tex`, `report/literature.bib` | the report (IEEE template of the course) |
-| `report/make_figures.py` | regenerates every figure, table and number of the report from the results |
+| `report/make_figures.py` | regenerates every figure, the LaTeX tables (`table_*.tex`) and every number (`numbers.txt`) of the report from the results |

@@ -67,25 +67,27 @@ degenerate
 False             86.4      22.8  81.1
 True              64.2      17.9  65.2
 
-== Archive: faces merged at a given rate of faces in impossible clusters
+== Table III: faces merged at a given rate of faces in impossible clusters (exact cuts, exact_cuts.csv)
 ArcFace
-        adapter   raw
-<=0.1%     77.3  59.0
-<=0.5%     85.7  68.5
-<=1%       88.7  74.9
-<=2%       92.9  77.8
-<=5%       97.7  84.5
+ method  impossible_budget_%  threshold  impossible_%  merged_%  largest
+    raw                  0.1     0.3381        0.0525   58.9394       15
+    raw                  1.0     0.4698        0.8926   76.9756       21
+    raw                  5.0     0.5331        4.9357   83.9590       50
+adapter                  0.1     0.5303        0.0000   74.8228       22
+adapter                  1.0     0.6213        0.9976   87.8183       30
+adapter                  5.0     0.7142        4.9882   98.2148       32
 ArcFace at the LFW-validation threshold:
  method  threshold (LFW val)  merged_%  impossible_%  clusters_2plus  impossible_clusters  clusters_several_rolls  largest  same_photo_false_match_%
     raw                 0.60     90.78          7.35             685                   18                     365      199                      1.25
 adapter                 0.65     91.94          1.55             786                   11                     458       32                      0.76
 Facenet512
-        adapter   raw
-<=0.1%     79.1  72.3
-<=0.5%     83.9  80.3
-<=1%       86.6  85.5
-<=2%       89.8  91.7
-<=5%       94.8  94.7
+ method  impossible_budget_%  threshold  impossible_%  merged_%  largest
+    raw                  0.1     0.3293        0.0525   74.7440       26
+    raw                  1.0     0.3967        0.6301   85.6393       38
+    raw                  5.0     0.4883        4.9357   96.1407       62
+adapter                  0.1     0.4027        0.0525   79.1284       24
+adapter                  1.0     0.4793        0.9714   90.2337       28
+adapter                  5.0     0.5352        4.9619   95.9307       62
 Facenet512 at the LFW-validation threshold:
  method  threshold (LFW val)  merged_%  impossible_%  clusters_2plus  impossible_clusters  clusters_several_rolls  largest  same_photo_false_match_%
     raw                  0.4     86.27          1.08             769                    7                     374       38                      0.20

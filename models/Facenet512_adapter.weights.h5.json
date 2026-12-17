@@ -1,0 +1,16 @@
+{
+  "data": "data",
+  "seed": 0,
+  "command": "train",
+  "model": "Facenet512",
+  "mode": "head",
+  "epochs": 30,
+  "patience": 5,
+  "batch": 256,
+  "lr": 0.001,
+  "scale": 30.0,
+  "margin": 0.3,
+  "unfreeze": 10,
+  "func": "<function train at 0x10fe2d620>",
+  "best_val_auc": 0.9618312057536702
+}

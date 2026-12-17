@@ -9,7 +9,9 @@ Reads   data/results_lfw/<Model>/metrics.csv           (finetune_faces.py evalua
         results/<model>_comparison/at_lfw_threshold.csv
         results/arcface/faces_degenerate.csv           (evaluate_faces.py degenerate)
         results/<model>/faces.csv, embeddings.npy      (face_pipeline.py extract)
-Writes  report/figures/*.pdf and report/figures/numbers.txt (every number quoted in the report)
+        results/<model>_comparison/exact_cuts.csv      (compare_archive.py, Table III)
+Writes  report/figures/*.pdf, the LaTeX tables report/figures/table_*.tex
+        and report/figures/numbers.txt (every number quoted in the report)
 """
 
 from pathlib import Path
@@ -146,20 +148,37 @@ plt.close(fig)
 # ---------------------------------------------------------------------------
 # Archive: clustering trade-off before / after the adapter
 # ---------------------------------------------------------------------------
-note("\n== Archive: faces merged at a given rate of faces in impossible clusters")
+note("\n== Table III: faces merged at a given rate of faces in impossible clusters (exact cuts, exact_cuts.csv)")
 fig, ax = plt.subplots(figsize=(COL * 0.52, 2.5))
+t3 = []
 for m in COLOR:
     sw = pd.read_csv(f"results/{m.lower()}_comparison/sweep.csv")
     at = pd.read_csv(f"results/{m.lower()}_comparison/at_lfw_threshold.csv")
-    table = {}
+    # Exact cuts from compare_archive.py: largest threshold whose impossible share stays within the
+    # budget, searched over all merge heights (not interpolated on the 0.05 grid of the sweep)
+    ex = pd.read_csv(f"results/{m.lower()}_comparison/exact_cuts.csv")
+    note(f"{m}\n" + ex[["method", "impossible_budget_%", "threshold", "impossible_%", "merged_%",
+                        "largest"]].round(4).to_string(index=False))
+    note(f"{m} at the LFW-validation threshold:\n" + at.round(2).to_string(index=False))
+    for meth in ("raw", "adapter"):
+        e = ex[ex.method == meth].set_index("impossible_budget_%")["merged_%"]
+        largest = int(at.loc[at.method == meth, "largest"].iloc[0])
+        t3.append((m, meth, [e.get(b, np.nan) for b in (0.1, 1, 5)], largest))
     for meth, g in sw.groupby("method"):
         g = g.sort_values("threshold")
-        x, y = g["impossible_%"].cummax().to_numpy(), g["merged_%"].to_numpy()
-        table[meth] = [float(np.interp(b, x, y)) for b in (0.1, 0.5, 1, 2, 5)]
         ax.plot(g["impossible_%"], g["merged_%"], color=COLOR[m], label=f"{m} {LABEL[meth]}",
                 mec=COLOR[m], **STYLE[meth])
-    note(f"{m}\n" + pd.DataFrame(table, index=["<=0.1%", "<=0.5%", "<=1%", "<=2%", "<=5%"]).round(1).to_string())
-    note(f"{m} at the LFW-validation threshold:\n" + at.round(2).to_string(index=False))
+
+# Table III as LaTeX (\input in the report); best value of each column in bold
+best = [max(r[2][k] for r in t3) for k in range(3)]
+tex = ["\\begin{tabular}{llcccc}", "\\toprule",
+       "& & \\multicolumn{3}{c}{Merged (\\%) at impossible $\\leq$} & Largest \\\\",
+       "Model & Method & 0.1\\% & 1\\% & 5\\% & cluster \\\\", "\\midrule"]
+for m, meth, vals, largest in t3:
+    cells = [f"\\textbf{{{v:.1f}}}" if np.isclose(v, b) else f"{v:.1f}" for v, b in zip(vals, best)]
+    tex.append(f"{m if meth == 'raw' else ''} & {LABEL[meth]} & " + " & ".join(cells) + f" & {largest} \\\\")
+tex += ["\\bottomrule", "\\end{tabular}"]
+(OUT / "table_archive.tex").write_text("\n".join(tex) + "\n")
 ax.set_xlim(-0.3, 10)
 ax.set_ylim(40, 100)
 ax.set_xlabel("faces in impossible clusters (%)")

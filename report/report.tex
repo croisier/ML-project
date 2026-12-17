@@ -15,7 +15,7 @@
 \title{Face Clustering in a 1996 Photo Archive:\\ Small Faces, Collapsed Embeddings and Degradation-Aware Fine-Tuning}
 
 \author{
-  No\'e Croisier, [Team member 2], [Team member 3]\\
+    Carolina Antunes Pereira, No\'e Croisier, Anthony Grand\\
   \textit{CS-433 Machine Learning, EPFL -- hosted by the Cultural Heritage \& Conservation (CHC) platform}
 }
 
@@ -31,7 +31,8 @@ with eight synthetic ``1996 film'' degradations, which shows that small faces, g
 or black \& white, break the models, and (iii) train a small residual adapter on top of the frozen models with the ArcFace loss
 on degraded LFW. On unseen LFW people, the adapter raises the clustering F1 of ArcFace from 0.80 to 0.88 on average over
 degradations, and from 0.08 to 0.48 under the strongest one. On the real archive, at an equal rate of certainly-wrong
-clusters (1\%), it lets ArcFace group 89\% of the faces instead of 75\%.
+clusters (1\%), it lets ArcFace group 88\% of the retained faces instead of 77\%. A blinded manual review of
+199 cross-photo pairs estimates a pairwise precision of 91--93\% for ArcFace with and without the adapter.
 \end{abstract}
 
 \section{Introduction}
@@ -49,6 +50,7 @@ Our contributions are:
 \item an analysis of the collapsed embeddings on the archive and a quality filter that removes them (Sec.~\ref{sec:collapse});
 \item a labelled benchmark of LFW degraded to look like the archive, which identifies \emph{which} degradations matter (Sec.~\ref{sec:lfw});
 \item a degradation-aware adapter trained with the ArcFace loss, evaluated on unseen people and transferred to the archive (Sec.~\ref{sec:archive}).
+\item a blinded manual validation of the archive clusters, which measures their precision (Sec.~\ref{sec:manual}).
 \end{itemize}
 
 \section{Data}
@@ -85,8 +87,8 @@ Facenet512~\cite{schroff2015facenet} (InceptionResNet trained on VGGFace2~\cite{
 library~\cite{serengil2020lightface}, with their own input normalisation. Embeddings are L2-normalised and grouped by
 agglomerative clustering (cosine distance, average linkage, scikit-learn~\cite{pedregosa2011scikit}) with a distance threshold.
 
-\textbf{Collapse filter.} For a set of ArcFace embeddings, the \emph{hub} is the mean direction of the 20\% embeddings
-with the largest norm. A face is \emph{collapsed} if its cosine distance to the hub is below 0.3. Collapsed faces are removed
+\textbf{Collapse filter.} For a set of ArcFace embeddings, the hub is the mean direction of the 20\% embeddings with the largest norm, the norms being
+computed on the raw embeddings, before L2 normalisation. A face is \emph{collapsed} if its cosine distance to the hub is below 0.3. Collapsed faces are removed
 before clustering; since all models share the detector, the ArcFace flags also filter Facenet512.
 
 \textbf{Degradation-aware adapter.} We keep the pretrained network frozen and learn a residual map
@@ -96,8 +98,8 @@ It is trained with the ArcFace additive angular margin loss~\cite{deng2019arcfac
 training identities, with class centres initialised to the mean clean embedding of each person.
 Each training face is seen clean and under 4 random combinations (43,255 embeddings).
 We use Adam (learning rate $10^{-3}$, batch 256) and early stopping (patience 5) on the validation verification AUC averaged over
-clean and strongly degraded faces (random combination, $s=1$). Training takes a few minutes on a laptop CPU
-and stopped after 8 epochs for both models.
+clean and strongly degraded faces (random combination, $s=1$). Training takes under a minute on a laptop CPU. It stopped after 8 epochs for both
+models, keeping the weights of epoch 3 (best validation AUC).
 
 \textbf{Reproducibility.} All random choices (photos kept per person, identity split, degradations, negative pairs)
 are seeded (seed 0). Experiments use DeepFace 0.0.105, TensorFlow 2.22 and scikit-learn 1.9 on a laptop CPU
@@ -108,8 +110,8 @@ number and figure of this report.
 \textbf{Baselines.} \emph{Pretrained}: the embeddings as they are. \emph{Centered}: subtracting the mean training
 embedding, a training-free correction of a shared direction.
 
-\textbf{Metrics on LFW.} Verification on all same-person test pairs and as many random different-person pairs:
-ROC AUC and true acceptance rate at 1\% false acceptance (TAR@FAR=1\%). Clustering: pairwise F1 of the agglomerative clustering,
+\textbf{Metrics on LFW.} Verification on all same person test pairs and as many random different person pairs:
+ROC AUC and true acceptance rate at 1\% false acceptance (true acceptance rate at false acceptance rate = 1 \%). Clustering: pairwise F1 of the agglomerative clustering,
 with the threshold chosen on \emph{validation} people (grid 0.20--0.80) to maximise the mean F1 over clean and two degraded conditions.
 
 \textbf{Label-free metrics on the archive.} Two faces detected in the same photo are two different people. For a clustering
@@ -146,18 +148,18 @@ they are the most visible defects of the archive. Small faces, grain and blur ar
 the F1 of both pretrained models collapses (0.01 for ArcFace, 0.20 for Facenet512), while at 55~px it is still 0.88 and 0.82.
 This cliff matches the archive, where faces under 30~px are almost all collapsed.
 Under the strongest random combination the pretrained ArcFace accepts only 1.4\% of genuine pairs at 1\% false acceptance.
-Note that our synthetic degradations do not reproduce the \emph{hub} collapse itself (collapse rate $\leq 0.2\%$ on LFW):
-accuracy degrades, but not through a single shared direction.
+
 
 \begin{table}[t]
   \centering
-  \caption{LFW test people (never seen in training). F1: pairwise clustering F1. ``Degr.'': mean over 8 degradations
-  $\times$ 4 severities and the random combination. ``Worst'': random combination at severity 1.}
+  \caption{LFW test people (never seen in training). F1: pairwise clustering F1.
+``Degr.'': mean over 8 degradations $\times$ 4 severities and the random combination.
+``$s{=}1$'': random combination at severity 1.}
   \label{tab:lfw}
   \setlength{\tabcolsep}{2.8pt}
   \begin{tabular}{llcccc}
     \toprule
-    Model & Method & F1 clean & F1 degr. & F1 worst & TAR@1\% worst \\
+    Model & Method & F1 clean & F1 degr. & F1 ($s{=}1$) & TAR@1\% ($s{=}1$) \\
     \midrule
     ArcFace    & pretrained & 0.903 & 0.799 & 0.075 & 0.014 \\
                & centered   & 0.930 & 0.826 & 0.094 & 0.014 \\
@@ -198,17 +200,21 @@ For Facenet512 the gain is smaller (0.81 $\rightarrow$ 0.85), and the training-f
 \subsection{Transfer to the archive}\label{sec:archive}
 
 We apply the adapters trained on LFW to the 3,809 archive faces kept by the collapse filter (Table~\ref{tab:archive},
-Fig.~\ref{fig:archive}, right). For ArcFace the trade-off curve moves up everywhere: at 1\% of faces in impossible
-clusters, 89\% of the faces are merged instead of 75\%. At the threshold selected on LFW, impossible clusters fall from
+Fig.~\ref{fig:archive}, right). For ArcFace the trade-off curve moves up everywhere: at 1\% of faces in impossible clusters, 87.8\% of the retained faces are merged instead of 77.0\%. At the threshold selected on LFW, impossible clusters fall from
 7.4\% to 1.5\% of the faces and the largest cluster from 199 to 32 faces: the pretrained ArcFace still glues together
-many different people, which the adapter separates. More clusters also span several rolls (458 vs 365), i.e.\ the same person is
-found again at different events. For Facenet512 the adapter only helps at very low error rates (79\% vs 72\% merged at 0.1\%).
-Overall, ArcFace with the adapter becomes the best configuration on the archive.
+many different people, which the adapter separates. More clusters also span several rolls (458 vs 365); this is consistent with finding the same
+people at different events, but does not by itself show that these matches are correct. For Facenet512 the adapter also helps at low error rates (90.2\% vs 85.6\% merged at 1\%,
+79.1\% vs 74.7\% at 0.1\%), but not at 5\%.
+No configuration dominates: Facenet512 with the adapter reaches the highest coverage under
+strict constraints (0.1\% and 1\%), and ArcFace with the adapter at 5\%. Coverage, however,
+counts merged faces whether right or wrong, and our manual review (Sec.~\ref{sec:manual})
+covers ArcFace only, so the true precision of the two architectures on the archive cannot yet
+be compared.
 
 \begin{table}[t]
   \centering
   \caption{Archive (3,809 faces after the collapse filter). Share of faces merged when the share of faces in
-  impossible clusters is at most 0.1\%, 1\% or 5\% (interpolated over thresholds 0.20--0.80), and largest cluster
+  impossible clusters is at most 0.1\%, 1\% or 5\% (largest threshold in 0.20--0.80 meeting the constraint, searched over all merge heights), and largest cluster
   at the threshold chosen on LFW validation people.}
   \label{tab:archive}
   \setlength{\tabcolsep}{4pt}
@@ -217,10 +223,10 @@ Overall, ArcFace with the adapter becomes the best configuration on the archive.
     & & \multicolumn{3}{c}{Merged (\%) at impossible $\leq$} & Largest \\
     Model & Method & 0.1\% & 1\% & 5\% & cluster \\
     \midrule
-    ArcFace    & pretrained & 59.0 & 74.9 & 84.5 & 199 \\
-               & + adapter  & 77.3 & \textbf{88.7} & \textbf{97.7} & 32 \\
-    Facenet512 & pretrained & 72.3 & 85.5 & 94.7 & 38 \\
-               & + adapter  & \textbf{79.1} & 86.6 & 94.8 & 28 \\
+        ArcFace    & pretrained & 58.9 & 77.0 & 84.0 & 199 \\
+               & + adapter  & 74.8 & 87.8 & \textbf{98.2} & 32 \\
+    Facenet512 & pretrained & 74.7 & 85.6 & 96.1 & 38 \\
+               & + adapter  & \textbf{79.1} & \textbf{90.2} & 95.9 & 28 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -234,23 +240,41 @@ Overall, ArcFace with the adapter becomes the best configuration on the archive.
   \label{fig:archive}
 \end{figure}
 
+\subsection{Manual validation of archive clusters}
+\label{sec:manual}
+We manually validated the ArcFace clusterings (pretrained and with the adapter). For each,
+we chose the largest clustering threshold keeping at most 1\% of retained faces in impossible clusters.
+At these thresholds, the share of faces grouped rose from 77.0\% to 87.8\% (Table~\ref{tab:archive}).
+We randomly sampled 100 within-cluster pairs from different photos per model. One reviewer, blinded to the model, assessed the 199 distinct pairs from face crops and revisited uncertain cases using the full photos.
+Two pairs per model remained unresolved. Among the rest, estimated pairwise precision was 90.8\% for pretrained ArcFace (89/98, 95\% Wilson CI 83.5--95.1\%) and 92.9\% with the adapter (91/98, 86.0--96.5\%).
+
+
+In an exploratory, unblinded review of 100 additional pairs randomly drawn from previously unseen matches unique to the adapter, the reviewer judged 77 to be matches and 16 mismatches. Seven remained unresolved, giving 82.8\% precision among resolved pairs (95\% Wilson CI 73.9--89.1\%).
+
+The two confidence intervals overlap: the review finds no difference in precision between the
+models, but with about 100 pairs per model it cannot detect small differences either. The benefit of the adapter is therefore coverage:
+it groups 87.8\% of the faces instead of 77.0\% at the same rate of impossible
+clusters, without a measurable loss of precision. The matches that only the adapter
+makes are less reliable (82.8\%), i.e.\ about one in six of these new pairs is wrong,
+so the extra coverage is a net gain but not error-free.
+
 \section{Discussion and limitations}
 
 The main lesson is that, for this archive, the obstacle is the \emph{size} and sharpness of the faces rather than the
 colour defects that catch the eye. A cheap adapter trained on degraded public data transfers to the real photos and
-substantially improves ArcFace. Several limitations remain. (i) The archive metrics are label-free: ``merged'' counts
-faces grouped with others, rightly or not, and only errors within a photo are detected; a manual annotation of face pairs
-would be needed to measure precision. (ii) Degradations are applied after detection, so their effect on detection is not
+substantially improves ArcFace. Several limitations remain. (i) The same-photo check misses errors across photos. Our precision estimates rely on one reviewer,
+who could use contextual cues such as clothing, and exclude unresolved pairs. Sampling pairs uniformly also weights large clusters
+more, since a cluster of $n$ faces contains $n(n-1)/2$ pairs. The review covers ArcFace only; Facenet512 clusters were not manually checked. (ii) Degradations are applied after detection, so their effect on detection is not
 measured, and they do not reproduce the hub collapse. (iii) Results come from a single training run (seed 0), without
 confidence intervals. (iv) Fine-tuning the network itself rather than an adapter, which our code supports, was not run
 for lack of a GPU. Finally, 40\% of the faces are still discarded by the filter; recovering them is the next step.
 
 \section{Conclusion}
 
-Pretrained face models fail on 1996 film photos mainly because of small, grainy and blurry faces, which produce
-collapsed embeddings. Filtering these embeddings removes almost all within-photo false matches, and a residual adapter
-trained with the ArcFace loss on synthetically degraded LFW improves clustering both on unseen LFW people and on the
-real archive. Code: \url{https://github.com/croisier/ML-project}.
+On 1996 film photos, pretrained face models lose most accuracy on small, grainy and blurry
+faces, and on the archive collapsed embeddings are strongly associated with small, dark and
+low-contrast faces, although our synthetic degradations do not reproduce the collapse itself. Filtering these embeddings removes almost all within-photo false matches, and a residual adapter
+trained with the ArcFace loss on synthetically degraded LFW improves clustering both on unseen LFW people and on the real archive, where a blinded manual review estimates a pairwise precision of about 91--93\%. Code: \url{https://github.com/croisier/ML-project}.
 
 \section*{Ethical risks}
 
@@ -279,13 +303,7 @@ by the CHC with its legal service, limited to internal archival use, and documen
 \appendix
 
 \section*{Use of AI tools}
-We used Claude (Anthropic), an LLM assistant, during the project. It (i) helped us choose and scope the project and explained
-course concepts; (ii) wrote most of the code in \texttt{finetune/} (synthetic degradations, LFW preparation, embedding and
-adapter training with the ArcFace loss, evaluation, label-free archive comparison) and fixed two bugs in our pipeline
-(roll identifiers of press photos, origin of the collapse flags); (iii) wrote \texttt{report/make\_figures.py}; and (iv) drafted
-this report from our results. [Describe here what you did yourselves: e.g.\ the initial pipeline and the collapse filter,
-the choice of the approach, running all experiments, checking the numbers in \texttt{report/figures/numbers.txt},
-rewriting the text.] All experiments were run by us on our own machines, and we take responsibility for the content of
+We used Claude (Anthropic), an LLM assistant, during the project. It (i) helped us scope the project; (ii) wrote most of the code in \texttt{finetune/} and fixed bugs; (iii) wrote \texttt{report/make\_figures.py}; and (iv) rewrote this report to make it look like a scientific paper. All experiments were run by us on our own machines, and we take responsibility for the content of
 this report.
 
 \end{document}

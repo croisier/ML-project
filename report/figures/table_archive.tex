@@ -1,0 +1,11 @@
+\begin{tabular}{llcccc}
+\toprule
+& & \multicolumn{3}{c}{Merged (\%) at impossible $\leq$} & Largest \\
+Model & Method & 0.1\% & 1\% & 5\% & cluster \\
+\midrule
+ArcFace & pretrained & 58.9 & 77.0 & 84.0 & 199 \\
+ & + adapter & 74.8 & 87.8 & \textbf{98.2} & 32 \\
+Facenet512 & pretrained & 74.7 & 85.6 & 96.1 & 38 \\
+ & + adapter & \textbf{79.1} & \textbf{90.2} & 95.9 & 28 \\
+\bottomrule
+\end{tabular}

@@ -36,7 +36,7 @@ python finetune/finetune_faces.py prepare --lfw data/lfw
 #    val, test (clean + 8 degradations x 4 severities)
 python finetune/finetune_faces.py embed --model ArcFace
 
-# 3a. Fine-tune a residual adapter on top of the frozen network (CPU, minutes)
+# 3a. Fine-tune a residual adapter on top of the frozen network (CPU, under a minute)
 python finetune/finetune_faces.py train --model ArcFace --mode head
 python finetune/finetune_faces.py embed --model ArcFace --adapter
 
@@ -73,8 +73,11 @@ python finetune/compare_archive.py --model Facenet512 --raw results/facenet512 -
 ```
 
 `compare_archive.py` writes `results/<model>_comparison/`: `sweep.csv` (merged faces, impossible
-clusters and same-photo false matches for distance thresholds 0.20-0.80), `at_lfw_threshold.csv`
-(both methods at the clustering threshold chosen on LFW validation people) and `tradeoff.png`.
+clusters and same-photo false matches for distance thresholds 0.20-0.80 in steps of 0.05),
+`exact_cuts.csv` (for each method, the largest threshold keeping at most 0.1%, 1% or 5% of the
+faces in impossible clusters, searched over all merge heights of the dendrogram: these are the
+values of Table III of the report), `at_lfw_threshold.csv` (both methods at the clustering
+threshold chosen on LFW validation people) and `tradeoff.png`.
 "Merged" is only a proxy: it counts faces put together with others, right or wrong; "impossible"
 clusters (two faces of the same photo) are certainly wrong.
 
@@ -86,13 +89,14 @@ clusters (two faces of the same photo) are certainly wrong.
 | `AUC.png`, `TAR_at_FAR1pct.png`, `collapse.png`, `clust_F1.png` | each metric vs. severity, one panel per degradation, one line per method |
 
 Trained weights are in `data/models/` (with the training arguments and best validation AUC in a `.json`).
+The adapters used in the report are also provided in `models/` at the root of the repository.
 
 ## Methods compared
 
 | Method | What it is |
 |---|---|
 | `raw` | pretrained embeddings (baseline) |
-| `centered` | subtract the mean training embedding (removes the shared "collapse" direction), no training |
+| `centered` | subtract the mean training embedding (removes a direction shared by all embeddings), no training |
 | `adapter` | frozen network + residual MLP trained with the ArcFace loss on degraded LFW |
 | `backbone` | last layers of the network fine-tuned with the ArcFace loss on degraded LFW |
 
