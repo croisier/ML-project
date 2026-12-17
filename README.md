@@ -25,8 +25,11 @@ make these models robust to the degradations of old film photos.
    models is evaluated on people never seen in training, then applied to the archive.
    See [`finetune/README.md`](finetune/README.md).
 
-Best configuration on the archive: **ArcFace + LFW adapter, ArcFace collapse as quality
-filter, threshold 0.65** (`finetune/compare_archive.py`).
+On the archive (ArcFace collapse as quality filter), the LFW adapter increases the share of
+faces grouped at a fixed rate of impossible clusters for both models: **Facenet512 + adapter**
+groups the most faces at 0.1% and 1% impossible clusters, **ArcFace + adapter** at 5%
+(`results/<model>_comparison/exact_cuts.csv`). Only the ArcFace clusterings were checked
+manually (pairwise precision about 91-93%, `finetune/audit_arc.py`).
 
 ## Setup
 
@@ -60,8 +63,10 @@ python finetune/finetune_faces.py apply --model Facenet512 --archive results/fac
 python finetune/compare_archive.py --model ArcFace    --raw results/arcface    --drop-degenerate
 python finetune/compare_archive.py --model Facenet512 --raw results/facenet512 --drop-degenerate --degenerate-from results/arcface
 
-# 4. Final clustering with the best configuration
-python face_pipeline.py cluster --out results/arcface_adapted --threshold 0.65 --drop-degenerate --degenerate-from results/arcface
+# 4. Final clustering, at the thresholds giving at most 1% of faces in impossible clusters
+#    (exact_cuts.csv): ArcFace + adapter (manually validated) or Facenet512 + adapter
+python face_pipeline.py cluster --out results/arcface_adapted    --threshold 0.62 --drop-degenerate --degenerate-from results/arcface
+python face_pipeline.py cluster --out results/facenet512_adapted --threshold 0.47 --drop-degenerate --degenerate-from results/arcface
 
 # 5. Figures, tables and numbers of the report (report/figures/, every number in numbers.txt)
 python report/make_figures.py
@@ -71,6 +76,10 @@ python finetune/show_degradations.py "$(ls data/lfw_faces/*/*.jpg | head -1)" --
 
 The LFW experiments use seed 0. Re-running on another machine gives the same splits and degradations;
 TensorFlow training can differ in the last digits between hardware.
+
+**Pretrained adapters:** the two adapters trained on LFW are included in `models/`
+(4 MB each). To skip step 2, copy them where the scripts expect them:
+`mkdir -p data/models && cp models/*_adapter.weights.h5* data/models/`.
 
 **Data not in this repository:** the archive photos (NDA, ask the EPFL CHC platform) and LFW
 (download link in [`finetune/README.md`](finetune/README.md)).
@@ -117,8 +126,9 @@ PHOTOS="/path/to/Alain Herzog dataset"
 
 For each model, the script selects the largest feasible average-linkage cosine
 distance cut in [0.20, 0.80] where at most 1% of retained faces belong to clusters
-containing multiple detections from one photo. These actual cuts can yield different
-coverage from the interpolated estimates in the threshold sweep.
+containing multiple detections from one photo. These are the same exact cuts as in
+`results/arcface_comparison/exact_cuts.csv` (`compare_archive.py`): 77.0% of the retained
+faces grouped for pretrained ArcFace, 87.8% with the adapter.
 
 One reviewer labels 100 uniformly sampled cross-photo pairs per model (seed 20261217).
 The interface hides model names, shuffles pairs and displays shared draws once.
@@ -141,7 +151,8 @@ Human judgments require a reviewer. All audit files stay in ignored
 | `finetune/audit_arc.py` | manual cross-photo pair review and precision estimates |
 | `finetune/degrade.py` | synthetic "1996 film" degradations |
 | `finetune/finetune_faces.py` | LFW preparation, embeddings, adapter training (ArcFace loss), evaluation, application to the archive |
-| `finetune/compare_archive.py` | label-free before / after comparison of the clustering on the archive |
+| `finetune/compare_archive.py` | label-free before / after comparison of the clustering on the archive (threshold sweep and exact cuts) |
+| `models/` | the two adapters trained on degraded LFW (ArcFace, Facenet512), with their training settings |
 | `finetune/show_degradations.py` | figure of one face under every degradation |
 | `finetune/run_all.sh` | runs the whole LFW experiment |
 | `requirements.txt` | exact package versions |

@@ -64,6 +64,26 @@ def scores(meta, labels):
             "clusters_several_rolls": int((rolls >= 2).sum()), "largest": int(sizes.iloc[0])}
 
 
+def exact_cut(tree, meta, budget):
+    """Largest merge height in [0.20, 0.80] with at most `budget` % of faces in impossible clusters.
+
+    Exact (searched over all merge heights of the dendrogram, not interpolated on the grid):
+    once a cluster contains two faces of one photo, every larger cluster does too, so the
+    impossible share only grows with the threshold and a binary search is valid.
+    """
+    ts = np.unique(np.r_[0.2, tree[(tree[:, 2] > 0.2) & (tree[:, 2] < 0.8), 2], 0.8])
+    lo, hi = -1, len(ts)
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if scores(meta, fcluster(tree, t=ts[mid], criterion="distance"))["impossible_%"] <= budget:
+            lo = mid
+        else:
+            hi = mid
+    if lo < 0:
+        return None
+    return {"threshold": float(ts[lo]), **scores(meta, fcluster(tree, t=ts[lo], criterion="distance"))}
+
+
 def lfw_threshold(model, method, data):
     f = Path(data) / "results_lfw" / model / "metrics.csv"
     if not f.exists():
@@ -101,7 +121,7 @@ def main():
     print(f"{len(keep_ids)} / {len(meta)} faces kept after quality filtering, "
           f"from {meta.loc[keep, 'image'].nunique()} photos")
 
-    rows, chosen = [], []
+    rows, chosen, exact = [], [], []
     for method, folder in [("raw", raw), ("adapter", adapted)]:
         m, emb = load(folder, keep_ids)
         # Same faces in the same order in both folders (apply copies faces.csv)
@@ -113,6 +133,10 @@ def main():
             labels = fcluster(tree, t=t, criterion="distance")
             rows.append({"method": method, "threshold": t, **scores(m, labels),
                          "same_photo_false_match_%": 100 * float(np.mean(d_same < t)) if len(d_same) else np.nan})
+        for b in (0.1, 1, 5):
+            cut = exact_cut(tree, m, b)
+            if cut:
+                exact.append({"method": method, "impossible_budget_%": b, **cut})
         t_lfw = lfw_threshold(args.model, method, args.data)
         if t_lfw is not None:
             labels = fcluster(tree, t=t_lfw, criterion="distance")
@@ -134,6 +158,11 @@ def main():
         g = g.sort_values("impossible_%")
         eq[method] = [float(np.interp(b, g["impossible_%"], g["merged_%"], right=np.nan)) for b in budget]
     print(pd.DataFrame(eq, index=[f"impossible <= {b}%" for b in budget]).round(1).to_string())
+
+    ex = pd.DataFrame(exact)
+    ex.to_csv(out / "exact_cuts.csv", index=False)
+    print("\nExact cuts (largest threshold with impossible <= budget, all merge heights searched):")
+    print(ex.pivot_table(index="method", columns="impossible_budget_%", values="merged_%").round(1).to_string())
 
     if chosen:
         ch = pd.DataFrame(chosen)
