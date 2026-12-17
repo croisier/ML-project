@@ -69,14 +69,68 @@ python finetune/show_degradations.py "$(ls data/lfw_faces/*/*.jpg | head -1)" --
 # then compile report/report.tex (pdflatex, bibtex, pdflatex x2)
 ```
 
-All random choices are seeded (seed 0). Re-running on another machine gives the same splits and degradations;
+The LFW experiments use seed 0. Re-running on another machine gives the same splits and degradations;
 TensorFlow training can differ in the last digits between hardware.
 
 **Data not in this repository:** the archive photos (NDA, ask the EPFL CHC platform) and LFW
 (download link in [`finetune/README.md`](finetune/README.md)).
 
-Optional manual evaluation: `python evaluate_faces.py pairs --n 200 --drop-degenerate`, fill the
+Separate optional CSV workflow (skip this for the manual validation below): `python evaluate_faces.py pairs --n 200 --drop-degenerate`, fill the
 `label` column (1 same / 0 different), then `python evaluate_faces.py evaluate --models ...`.
+
+### Manual validation of archive clusters
+
+Run these commands **one at a time** from the repository root with Python 3.11+
+and Tkinter. The audit uses the trained adapter (`data/models/ArcFace_adapter.weights.h5`)
+and the 1996 ArcFace outputs (`faces.csv`, `embeddings.npy`, `faces_degenerate.csv`
+and `crops/`). It expects 3,809 of 6,331 faces to pass the filter.
+
+Set `ARCHIVE` to the folder containing those outputs. If you followed step 1,
+keep the default below. Otherwise, change only this path. The `--archive` option
+lets you use an existing folder without moving files or creating a symlink.
+Set `PHOTOS` to the folder containing all original photographs.
+
+```bash
+ARCHIVE="results/arcface"
+PHOTOS="/path/to/Alain Herzog dataset"
+```
+
+1. Review the face crops. Press S for same person, D for different people,
+   U for unsure or Backspace to undo. Each answer is saved automatically.
+
+   ```bash
+   python finetune/audit_arc.py --archive "$ARCHIVE"
+   ```
+
+2. After completing the first pass, revisit uncertain pairs using the full photos.
+
+   ```bash
+   python finetune/audit_arc.py --archive "$ARCHIVE" --review --photos "$PHOTOS"
+   ```
+
+3. For the exploratory adapter-only sample, repeat both passes in order.
+
+   ```bash
+   python finetune/audit_arc.py --archive "$ARCHIVE" --extra
+   python finetune/audit_arc.py --archive "$ARCHIVE" --extra --review --photos "$PHOTOS"
+   ```
+
+For each model, the script selects the largest feasible average-linkage cosine
+distance cut in [0.20, 0.80] where at most 1% of retained faces belong to clusters
+containing multiple detections from one photo. These actual cuts can yield different
+coverage from the interpolated estimates in the threshold sweep.
+
+One reviewer labels 100 uniformly sampled cross-photo pairs per model (seed 20261217).
+The interface hides model names, shuffles pairs and displays shared draws once.
+Only unsure pairs are revisited with full photographs. The exploratory, unblinded
+extra pass draws 100 previously unseen pairs grouped only by the adapter (seed 20261218).
+Individual faces may recur across pairs.
+
+Rerun the same command to resume. Changing `--archive` does not change the output folder. Use `--browse` after context review for read-only
+inspection. Pairwise precision excludes unresolved pairs. Wilson 95% intervals are
+descriptive. Sampling is reproducible given identical inputs, weights and software.
+Human judgments require a reviewer. All audit files stay in ignored
+`results/audit_arcface_1996/` (extra pass in `adapter_only/`). Read `summary_crops.txt` after the first pass and `summary_reviewed.txt` after reviewing uncertain pairs. Never commit these files.
 
 ## Files
 
@@ -84,6 +138,7 @@ Optional manual evaluation: `python evaluate_faces.py pairs --n 200 --drop-degen
 |---|---|
 | `face_pipeline.py` | face detection, embeddings, quality filtering, clustering |
 | `evaluate_faces.py` | diagnostics (collapsed embeddings, face size), same-photo check, pair annotation, model comparison |
+| `finetune/audit_arc.py` | manual cross-photo pair review and precision estimates |
 | `finetune/degrade.py` | synthetic "1996 film" degradations |
 | `finetune/finetune_faces.py` | LFW preparation, embeddings, adapter training (ArcFace loss), evaluation, application to the archive |
 | `finetune/compare_archive.py` | label-free before / after comparison of the clustering on the archive |
